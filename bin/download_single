@@ -31,7 +31,7 @@ try {
     mkdir($pbf_dir, 0775, true);
   }
 
-  $url = "http://download.geofabrik.de/${place}-latest.osm.pbf";
+  $url = "https://download.geofabrik.de/{$place}-latest.osm.pbf";
 
   $place_dir = str_replace('-', '_', dirname($place));
   $place_file = basename($place);
@@ -61,7 +61,7 @@ try {
   }
 } catch (Exception $e) {
   syslog(LOG_ERR, "Exception:".$e->getMessage());
-  $exit_code = $e->getCode();
+  $exit_code = $e->getCode() ?: 1;
 }
 
 closelog();

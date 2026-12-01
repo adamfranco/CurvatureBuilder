@@ -63,82 +63,63 @@ From cron, use absolute paths:
 0    2 * * * flock -n /opt/CurvatureBuilder/data/process.lock  /opt/CurvatureBuilder/bin/process_newer
 ```
 
-### With `docker run`
+## Running in Docker
 
-These examples assume an image named `curvaturebuilder` with this repository
-at `/app`, and these directories on the Docker host:
-
-| Host directory | Mounted at | Holds |
-|---|---|---|
-| `/srv/curvature/state` | `/app/data` | `last_downloaded`, `db_updates/`, lock files |
-| `/srv/curvature/pbf` | `/data/pbf` | Downloaded `.osm.pbf` files (`$pbf_dir`) |
-| `/srv/curvature/output` | `/data/output` | Processed output (`$kml_dir`) |
-| `/srv/scratch` | `/tmp` | Intermediate files (`$temp_dir`) |
-| `/srv/curvature/config.php` | `/app/config.php` | Configuration |
-
-Run containers as the user that owns those directories (for example
-`--user 1000:1000`) so the files they write have the right ownership.
-
-There are two ways to apply the lock. Both work across containers on the
-same host, because every container shares the host's kernel, which is what
-tracks `flock` locks. Don't rely on them between separate VMs or machines
-that share a network or virtiofs mount.
-
-#### Option 1: `flock` around `docker run` on the host
-
-The lock is held by the `docker run` command on the host, so the image
-doesn't need `flock` installed. The host only needs `flock` itself:
+The `Dockerfile` builds one image that runs either script. It includes
+[Curvature](https://github.com/adamfranco/curvature) and
+[CurvatureSite](https://github.com/adamfranco/CurvatureSite), fetched from
+GitHub (`master` by default; set the `CURVATURE_REF` and
+`CURVATURESITE_REF` build arguments to change that):
 
 ```bash
-flock -n /srv/curvature/state/download.lock \
-  docker run --rm --user 1000:1000 \
-    -v /srv/curvature/state:/app/data \
-    -v /srv/curvature/pbf:/data/pbf \
-    -v /srv/curvature/config.php:/app/config.php:ro \
-    curvaturebuilder bin/download_next
+docker build -t curvature-builder .
 ```
 
+To build from local checkouts of those repositories instead:
+
 ```bash
-flock -n /srv/curvature/state/process.lock \
-  docker run --rm --user 1000:1000 \
-    -v /srv/curvature/state:/app/data \
-    -v /srv/curvature/pbf:/data/pbf:ro \
-    -v /srv/curvature/output:/data/output \
-    -v /srv/scratch:/tmp \
-    -v /srv/curvature/config.php:/app/config.php:ro \
-    curvaturebuilder bin/process_newer
+docker build \
+  --build-context curvature=../curvature \
+  --build-context curvaturesite=../CurvatureSite \
+  -t curvature-builder .
 ```
 
-Keep `docker run` attached (no `-d`) so it lasts as long as the container.
-One caveat: if the `docker run` process itself is killed with `kill -9`,
-the lock is released while the container keeps running. Use option 2 if
-that matters.
+The image's own `config.php` ([`docker/config.php`](docker/config.php))
+fixes the paths inside the container. Everything else, at least `$places`,
+goes in a PHP file mounted at `/etc/curvature/config.php`, which is read
+last and can override any setting:
 
-#### Option 2: `flock` inside the container
+```php
+<?php
+$places[] = "north-america/us/vermont";
+```
 
-The lock is held by a process inside the container, so it lasts exactly as
-long as the container does. The image needs `flock` installed (`util-linux`
-on Debian and Ubuntu; Alpine's BusyBox already includes a `flock` that
-supports `-n` but not `-E`), and the lock
-file must be on a mounted volume so other containers see it:
+Mount these directories:
+
+| Mounted at | Holds |
+|---|---|
+| `/etc/curvature` (read-only) | `config.php` |
+| `/app/CurvatureBuilder/data` | `last_downloaded` and `db_updates/` |
+| `/data/pbf` | Downloaded `.osm.pbf` files (`$pbf_dir`) |
+| `/data/kml` | Processed output and its index pages (`$kml_dir`) |
+| `/data/scratch` | Intermediate files (`$temp_dir`); not worth backing up |
+
+The image runs as UID/GID 1000:1000, so those directories must be writable
+by that user. Pass `--user` to run as someone else.
 
 ```bash
-docker run --rm --user 1000:1000 \
-  -v /srv/curvature/state:/app/data \
+docker run --rm \
+  -v /etc/curvature:/etc/curvature:ro \
+  -v /srv/curvature/state:/app/CurvatureBuilder/data \
   -v /srv/curvature/pbf:/data/pbf \
-  -v /srv/curvature/config.php:/app/config.php:ro \
-  curvaturebuilder flock -n /app/data/download.lock bin/download_next
+  -v /srv/curvature/output:/data/kml \
+  -v /srv/scratch/curvature:/data/scratch \
+  curvature-builder download_next
 ```
 
-```bash
-docker run --rm --user 1000:1000 \
-  -v /srv/curvature/state:/app/data \
-  -v /srv/curvature/pbf:/data/pbf:ro \
-  -v /srv/curvature/output:/data/output \
-  -v /srv/scratch:/tmp \
-  -v /srv/curvature/config.php:/app/config.php:ro \
-  curvaturebuilder flock -n /app/data/process.lock bin/process_newer
-```
+Run `process_newer` the same way. Both exit non-zero when something fails.
 
-A container that finds the lock taken exits straight away, and `--rm`
-removes it.
+To stop runs from overlapping, run them from systemd timers, which never
+start a service again while it's still running, or wrap `docker run` in
+`flock` on the host as described above. Keep `docker run` attached (no
+`-d`) so it lasts as long as the container.
