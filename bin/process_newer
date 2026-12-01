@@ -418,7 +418,7 @@ try {
 
           syslog(LOG_WARNING, "Curvature Builder: " . $e->getMessage());
           fwrite(STDERR, $e->getMessage()."\n");
-          $exit_code = $e->getCode();
+          $exit_code = $e->getCode() ?: 1;
         }
       }
     }
@@ -430,7 +430,7 @@ try {
   if (!file_exists($curvature_site_tools_path.'/create_indices')) {
     throw new Exception("create_indices doesn't exist at $curvature_site_tools_path");
   }
-  exec($curvature_site_tools_path.'/create_indices', $output, $ret);
+  exec($curvature_site_tools_path.'/create_indices '.escapeshellarg($kml_dir).' 2>&1', $output, $ret);
   if ($ret > 0) {
     syslog(LOG_WARNING, "Curvature Builder: Error creating indices:\n".implode("\n", $output));
     print implode("\n", $output)."\n\n";
@@ -454,7 +454,7 @@ try {
   }
 } catch (Exception $e) {
   syslog(LOG_ERR, "Curvature Builder: Exception:".$e->getMessage());
-  $exit_code = $e->getCode();
+  $exit_code = $e->getCode() ?: 1;
 }
 
 closelog();
