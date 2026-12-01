@@ -4,7 +4,7 @@
 // open syslog, include the process ID and also send
 // the log to standard error, and use a user defined
 // logging mechanism
-openlog("CurvatureBuilder-Process", LOG_PID, LOG_USER);
+openlog("CurvatureBuilder-Process", LOG_PID | LOG_PERROR, LOG_USER);
 
 // From: http://stackoverflow.com/a/25879953/15872
 function my_shell_exec($cmd, &$stdout=null, &$stderr=null, $cwd=null) {

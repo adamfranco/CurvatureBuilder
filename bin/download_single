@@ -4,7 +4,7 @@
 // open syslog, include the process ID and also send
 // the log to standard error, and use a user defined
 // logging mechanism
-openlog("CurvatureBuilder-Download", LOG_PID, LOG_USER);
+openlog("CurvatureBuilder-Download", LOG_PID | LOG_PERROR, LOG_USER);
 $exit_code = 0;
 try {
 
@@ -60,7 +60,7 @@ try {
     syslog(LOG_NOTICE, "Downloaded $url to $pbf_dir/$local_place.osm.pbf");
   }
 } catch (Exception $e) {
-  syslog(LOG_ERROR, "Exception:".$e->getMessage());
+  syslog(LOG_ERR, "Exception:".$e->getMessage());
   $exit_code = $e->getCode();
 }
 
