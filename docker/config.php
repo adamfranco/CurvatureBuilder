@@ -23,6 +23,7 @@ $postgis_host = '';
 $postgis_port = 5432;
 $postgis_user = '';
 $postgis_password = '';
+$postgis_databases = [];
 
 $places = [];
 $miles_places = [

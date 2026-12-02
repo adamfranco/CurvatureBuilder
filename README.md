@@ -15,6 +15,13 @@ output files.
 Copy `config.php.example` to `config.php` and set the paths, the places to
 download, and any rsync or PostGIS output options.
 
+`process_newer` can load each place into several PostGIS databases: list them
+in `$postgis_databases`. If loading into one fails, it still loads the
+others, then reports the failure. The place isn't processed again until its
+next download, so a database that missed a load stays behind until then.
+Each load writes the area it changed to
+`data/db_updates/postgis_updated--<time>--<place>--<database>.geojson`.
+
 ## Preventing overlapping runs
 
 A download or processing run can take hours, and the scripts are usually run

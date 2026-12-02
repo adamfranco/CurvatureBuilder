@@ -63,6 +63,31 @@ try {
     $sort_limit = 500 * 1024 * 1024;
   }
 
+  // PostGIS databases to load each processed place into, keyed by a short
+  // name. The single-database $postgis_* settings add one named "default".
+  if (!isset($postgis_databases) || !is_array($postgis_databases)) {
+    $postgis_databases = [];
+  }
+  if (!empty($postgis_database)) {
+    $postgis_databases = [
+      'default' => [
+        'database' => $postgis_database,
+        'host' => $postgis_host ?? '',
+        'port' => $postgis_port ?? '',
+        'user' => $postgis_user ?? '',
+        'password' => $postgis_password ?? '',
+      ],
+    ] + $postgis_databases;
+  }
+  foreach ($postgis_databases as $db_name => $db) {
+    if (!preg_match('/^[A-Za-z0-9_-]+$/', (string) $db_name)) {
+      throw new Exception("\$postgis_databases keys must be names of letters, digits, '-' and '_'; got '$db_name'.");
+    }
+    if (empty($db['database'])) {
+      throw new Exception("\$postgis_databases['$db_name'] must set 'database'.");
+    }
+  }
+
   $db_update_dir = $data_dir.'/db_updates';
   if (!file_exists($db_update_dir)) {
     mkdir($db_update_dir, 0775, true);
@@ -333,43 +358,59 @@ try {
             rmdir($tmp_base);
           }
 
-          // Output to postgis if configured.
-          if (!empty($postgis_database)) {
+          // Load into each configured PostGIS database. A failure in one
+          // doesn't stop the others; it's reported once they've all run.
+          if (!empty($postgis_databases)) {
             // Halt if we don't have data.
             if (filesize($tmp_base.'-3.msgpack') < 100) {
               throw new Exception("No data found for $place . Sorted data is ".formatBytes($tmp_size).". Not syncing to postgis.");
             }
-            $command = 'cat '.escapeshellarg($tmp_base.'-3.msgpack')
-              .' | '.$curvature_path."/curvature-output-postgis -s --progress-file /tmp/curvature-postgis-progress "
-              ." --source ".escapeshellarg($source_key)
-              ." --database ".escapeshellarg($postgis_database);
-            if (!empty($postgis_host)) {
-              $command .= " --host ".escapeshellarg($postgis_host);
-            }
-            if (!empty($postgis_port)) {
-              $command .= " --port ".escapeshellarg($postgis_port);
-            }
-            if (!empty($postgis_user)) {
-              $command .= " --user ".escapeshellarg($postgis_user);
-            }
-            $command_copy = $command;
-            if (!empty($postgis_password)) {
-              $command .= " --password ".escapeshellarg($postgis_password);
-              $command_copy .= " --password <hidden>";
-            }
+            $postgis_errors = [];
+            foreach ($postgis_databases as $db_name => $db) {
+              $command = 'cat '.escapeshellarg($tmp_base.'-3.msgpack').' | ';
+              // psycopg2 connects with libpq, which reads these from the
+              // environment.
+              foreach (['sslmode' => 'PGSSLMODE', 'sslrootcert' => 'PGSSLROOTCERT'] as $key => $env_var) {
+                if (!empty($db[$key])) {
+                  $command .= $env_var.'='.escapeshellarg($db[$key]).' ';
+                }
+              }
+              $command .= $curvature_path."/curvature-output-postgis -s"
+                ." --progress-file ".escapeshellarg('/tmp/curvature-postgis-progress-'.$db_name)
+                ." --source ".escapeshellarg($source_key)
+                ." --database ".escapeshellarg($db['database']);
+              if (!empty($db['host'])) {
+                $command .= " --host ".escapeshellarg($db['host']);
+              }
+              if (!empty($db['port'])) {
+                $command .= " --port ".escapeshellarg($db['port']);
+              }
+              if (!empty($db['user'])) {
+                $command .= " --user ".escapeshellarg($db['user']);
+              }
+              $command_copy = $command;
+              if (!empty($db['password'])) {
+                $command .= " --password ".escapeshellarg($db['password']);
+                $command_copy .= " --password <hidden>";
+              }
 
-            syslog(LOG_NOTICE, "Curvature Builder: Sending to PostGIS for $place ...");
-            $ret = my_shell_exec($command, $stdout, $stderr, $temp_dir);
-            // Write the output of the PostGIS command to our data directory.
-            // This should be a GeoJSON string which holds a bounding box of the
-            // area affected by the updates (additions and removals).
-            if (!empty($stdout)) {
-              file_put_contents($db_update_dir.'/postgis_updated--'.date('Y-m-d\TH:i:s').'--'.str_replace('/', '-', $place).'.geojson', $stdout);
+              syslog(LOG_NOTICE, "Curvature Builder: Sending to PostGIS database $db_name for $place ...");
+              $ret = my_shell_exec($command, $stdout, $stderr, $temp_dir);
+              // Write the output of the PostGIS command to our data directory.
+              // This should be a GeoJSON string which holds a bounding box of the
+              // area affected by the updates (additions and removals).
+              if (!empty($stdout)) {
+                file_put_contents($db_update_dir.'/postgis_updated--'.date('Y-m-d\TH:i:s').'--'.str_replace('/', '-', $place).'--'.$db_name.'.geojson', $stdout);
+              }
+              if ($ret > 0) {
+                $postgis_errors[] = "Error sending $place to PostGIS database $db_name: \n$command_copy \n".$stderr."\n".$stdout;
+              } else {
+                syslog(LOG_NOTICE, "Curvature Builder: Sending to PostGIS database $db_name complete for $place: ".$stderr."\n".$stdout);
+              }
             }
-            if ($ret > 0) {
-              throw new Exception("Error sending $place to PostGIS: \n$command_copy \n".$stderr."\n".$stdout);
+            if (!empty($postgis_errors)) {
+              throw new Exception(implode("\n", $postgis_errors));
             }
-            syslog(LOG_NOTICE, "Curvature Builder: Sending to PostGIS complete for $place: ".$stderr."\n".$stdout);
           }
 
           if (file_exists($tmp_base.'-1.msgpack')) {

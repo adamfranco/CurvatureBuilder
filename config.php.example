@@ -18,6 +18,30 @@ $postgis_port = 5432; // Postgres default is 5432.
 $postgis_user = ''; // Username to connect as.
 $postgis_password = ''; // Pasword for this user.
 
+// To load into more than one PostGIS database, list them here, keyed by a
+// short name of letters, digits, '-' and '_'. Each place is loaded into every
+// one; a failure in one doesn't stop the others. The single-database settings
+// above, if set, are added as one named "default". 'sslmode' and
+// 'sslrootcert' are optional and passed to libpq (PGSSLMODE, PGSSLROOTCERT).
+$postgis_databases = [
+  // 'local' => [
+  //   'database' => 'curvature',
+  //   'host' => 'localhost',
+  //   'port' => 5432,
+  //   'user' => 'curvature',
+  //   'password' => '',
+  // ],
+  // 'cloud' => [
+  //   'database' => 'curvature',
+  //   'host' => 'db.example.com',
+  //   'port' => 5432,
+  //   'user' => 'curvature',
+  //   'password' => '',
+  //   'sslmode' => 'verify-full',
+  //   'sslrootcert' => '/etc/curvature/db-ca.pem',
+  // ],
+];
+
 // $places[] = "africa/burkina-faso";
 // $places[] = "africa/canary-islands";
 // $places[] = "africa/congo-democratic-republic";
