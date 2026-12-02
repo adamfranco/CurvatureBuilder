@@ -126,6 +126,20 @@ docker run --rm \
 
 Run `process_newer` the same way. Both exit non-zero when something fails.
 
+To rsync the output over SSH, put the key and a `known_hosts` file in the
+mounted `/etc/curvature` and point ssh at them in `$rsync_options`. The
+container's user, `curvature` (UID 1000), has no home directory, and ssh
+won't use a key that other users can read, so the key must be owned by that
+user and have mode 0600. ssh also needs a user entry for the UID it runs as,
+so if you pass `--user` to run as another UID, rsync over SSH won't work:
+
+```php
+$rsync_target = 'user@www.example.com:/var/www/curvature/';
+$rsync_options = '-e "ssh -i /etc/curvature/ssh/id_ed25519'
+  .' -o UserKnownHostsFile=/etc/curvature/ssh/known_hosts'
+  .' -o StrictHostKeyChecking=yes -o BatchMode=yes"';
+```
+
 To stop runs from overlapping, run them from systemd timers, which never
 start a service again while it's still running, or wrap `docker run` in
 `flock` on the host as described above. Keep `docker run` attached (no
