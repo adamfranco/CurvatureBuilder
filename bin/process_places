@@ -159,8 +159,10 @@ try {
 
       $tmp_base = $temp_dir.'/'.basename($place);
 
-      // Collect the highways out of the input file.
-      $ret = my_shell_exec($curvature_path.'/curvature-collect --highway_types "motorway,trunk,primary,secondary,tertiary,unclassified,residential,service,motorway_link,trunk_link,primary_link,secondary_link,service,raceway" '.escapeshellarg($pbf_file).' > '.escapeshellarg($tmp_base.'-1.msgpack'), $stdout, $stderr);
+      // Collect the highways out of the input file. --merge_networks joins
+      // the town-maintained sections of Vermont state routes with their
+      // state-maintained sections.
+      $ret = my_shell_exec($curvature_path.'/curvature-collect --highway_types "motorway,trunk,primary,secondary,tertiary,unclassified,residential,service,motorway_link,trunk_link,primary_link,secondary_link,service,raceway" --merge_networks '.escapeshellarg('US:VT:Town=US:VT').' '.escapeshellarg($pbf_file).' > '.escapeshellarg($tmp_base.'-1.msgpack'), $stdout, $stderr);
       if ($ret > 0) {
         throw new Exception("Error collecting ways for $place: \n".$stderr);
       }
