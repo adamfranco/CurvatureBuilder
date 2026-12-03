@@ -8,17 +8,19 @@ output files.
 |---|---|
 | `bin/download_next` | Downloads the next place in `$places` (from `config.php`) to `$pbf_dir`, then records it in `data/last_downloaded`. Each run downloads one place, cycling through the list. |
 | `bin/download_single <place>` | Downloads one named place from `$places`. |
-| `bin/process_newer` | Processes every place whose `.osm.pbf` file is newer than its output, writing to `$kml_dir`, and optionally rsyncs the results and loads PostGIS. |
+| `bin/process_newer` | Finds every place whose `.osm.pbf` file is newer than its output and hands them to `process_places`. When none is newer, it does nothing. |
+| `bin/process_places <place> [<place> ...]` | Processes the named places from `$places`, whether or not their downloads are newer than their output, writing to `$kml_dir`. It then rebuilds the indices, and optionally loads PostGIS and rsyncs the results. Run it yourself to preview changes to Curvature's processing on particular places without waiting for their next download. |
 
 ## Configuration
 
 Copy `config.php.example` to `config.php` and set the paths, the places to
 download, and any rsync or PostGIS output options.
 
-`process_newer` can load each place into several PostGIS databases: list them
+`process_places` can load each place into several PostGIS databases: list them
 in `$postgis_databases`. If loading into one fails, it still loads the
-others, then reports the failure. The place isn't processed again until its
-next download, so a database that missed a load stays behind until then.
+others, then reports the failure. `process_newer` doesn't process the place
+again until its next download, so a database that missed a load stays behind
+until then, unless you run `process_places` for the place sooner.
 Each load writes the area it changed to
 `data/db_updates/postgis_updated--<time>--<place>--<database>.geojson`.
 
@@ -39,7 +41,17 @@ holds a lock on a file for as long as the command runs:
   left behind is harmless: it's just an empty file that the next run locks.
   There is no stale lock to clean up.
 
-Use a separate lock file for each script, so a download and a processing run
+`process_places` and `process_newer` write the same intermediate and output
+files, so they must share one lock file:
+
+```bash
+flock data/process.lock bin/process_places north-america/us/vermont
+```
+
+Without `-n`, `flock` waits for a running `process_newer` to finish instead
+of giving up.
+
+Use a separate lock file for downloads, so a download and a processing run
 can still overlap with each other. That's safe because downloads are written
 to a temporary name and renamed into place when complete.
 
@@ -124,7 +136,8 @@ docker run --rm \
   curvature-builder download_next
 ```
 
-Run `process_newer` the same way. Both exit non-zero when something fails.
+Run `process_newer` and `process_places <place>` the same way. They all
+exit non-zero when something fails.
 
 To rsync the output over SSH, put the key and a `known_hosts` file in the
 mounted `/etc/curvature` and point ssh at them in `$rsync_options`. The

@@ -4,6 +4,7 @@
 #
 #   docker run --rm curvature-builder download_next
 #   docker run --rm curvature-builder process_newer
+#   docker run --rm curvature-builder process_places north-america/us/vermont
 #
 # See "Running in Docker" in README.md for the volumes it expects.
 #
