@@ -6,7 +6,7 @@ output files.
 
 | Script | What it does |
 |---|---|
-| `bin/download_next` | Downloads the next place in `$places` (from `config.php`) to `$pbf_dir`, then records it in `data/last_downloaded`. Each run downloads one place, cycling through the list. |
+| `bin/download_next` | Downloads the next place in `$places` (from `config.php`) to `$pbf_dir`, then records it in `data/last_downloaded`. Each run downloads one place, cycling through the list. If a download fails or is interrupted, the next run tries the same place again, unless Geofabrik doesn't have it (404). |
 | `bin/download_single <place>` | Downloads one named place from `$places`. |
 | `bin/process_newer` | Finds every place whose `.osm.pbf` file is newer than its output and hands them to `process_places`. When none is newer, it does nothing. |
 | `bin/process_places <place> [<place> ...]` | Processes the named places from `$places`, whether or not their downloads are newer than their output, writing to `$kml_dir`. It then rebuilds the indices, and optionally loads PostGIS and rsyncs the results. Run it yourself to preview changes to Curvature's processing on particular places without waiting for their next download. |

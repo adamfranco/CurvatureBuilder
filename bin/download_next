@@ -33,7 +33,6 @@ try {
   }
 
   $place = $places[$next_index];
-  file_put_contents($position_file, $place);
 
   if (empty($pbf_dir)) {
     throw new Exception("\$pbf_dir must be defined.");
@@ -66,12 +65,14 @@ try {
     }
     syslog(LOG_WARNING, "Curvature Builder - Download: Failed downloading $url to $pbf_dir/$place_dir \n".implode("\n", $output));
     $exit_code = 1;
-    // If we receive a 429 "Too Many Requests" error, try the same file again.
-    if (preg_match('/ERROR 429:/', implode("\n", $output))) {
-      file_put_contents($position_file, $last_downloaded);
+    // Move on from a place that Geofabrik doesn't have. After any other
+    // failure, or if this run is killed, the next run tries this place again.
+    if (preg_match('/ERROR 404:/', implode("\n", $output))) {
+      file_put_contents($position_file, $place);
     }
   } else {
     rename($pbf_dir.'/'.$local_place.'-latest.osm.pbf', $pbf_dir.'/'.$local_place.'.osm.pbf');
+    file_put_contents($position_file, $place);
     syslog(LOG_NOTICE, "Curvature Builder - Download: Downloaded $url to $pbf_dir/$local_place.osm.pbf");
   }
 } catch (Exception $e) {
