@@ -57,7 +57,9 @@ try {
   if (empty($wget)) {
     $wget = 'wget';
   }
-  exec($wget.' -P '.escapeshellarg($pbf_dir.'/'.$place_dir).' '.escapeshellarg($url). ' 2>&1', $output, $ret);
+  // One line of progress per 32 MB. With wget's usual 50 KB, thousands of
+  // lines would bury the cause of a failure.
+  exec($wget.' --progress=dot:giga -P '.escapeshellarg($pbf_dir.'/'.$place_dir).' '.escapeshellarg($url). ' 2>&1', $output, $ret);
   if ($ret > 0) {
     fwrite(STDERR, "Failed downloading $url to $pbf_dir/$place_dir \n".implode("\n", $output));
     if (file_exists($pbf_dir.'/'.$local_place.'-latest.osm.pbf')) {
